@@ -100,7 +100,7 @@ audio{display:none}
 @keyframes toastIn{from{opacity:0;transform:translateY(14px)}to{opacity:.97;transform:none}}
 @keyframes toastOut{to{opacity:0;transform:translateY(10px)}}
 @media(prefers-reduced-motion:reduce){.toast-item{animation:none}.toast-item.out{animation:none}}
-.msg:first-child{margin-top:auto}
+#newmsg{position:fixed;top:10px;left:10px;z-index:60;display:flex;align-items:center;gap:10px;max-width:min(430px,90vw);padding:11px 13px;border-radius:14px;background:linear-gradient(135deg,var(--accent),#ff7a1a);color:#fff;box-shadow:0 6px 24px rgba(255,122,26,.5);cursor:pointer;animation:nmIn .25s ease}#newmsg.hide{display:none}#newmsg .nm-main{min-width:0;display:flex;flex-direction:column;gap:2px}#newmsg .nm-t{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;opacity:.95}#newmsg .nm-b b{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#newmsg .nm-b span{font-size:12.5px;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#newmsg .nm-x{flex:0 0 auto;font-size:15px;opacity:.85;padding:4px 5px;line-height:1}@keyframes nmIn{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){#newmsg{animation:none}}.uchip{display:inline-block;background:var(--accent);color:#fff;border-radius:9px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:1px}.msg:first-child{margin-top:auto}
 .pitem .hidebtn{background:none;color:var(--muted);font-size:15px;padding:6px 4px;border-radius:8px;flex-shrink:0}
 .pitem .hidebtn:active{background:var(--bg)}
 #micmodal{position:fixed;inset:0;z-index:98;background:rgba(10,14,20,.7);display:none;align-items:center;justify-content:center;padding:20px}
@@ -119,7 +119,7 @@ audio{display:none}
 <div id="login">
   <div class="login-card">
     <h1>☀️ Sunnygram</h1>
-    <div class="ver">v15.8</div>
+    <div class="ver">v15.9</div>
     <label>Твоё имя</label>
     <input id="lg-name" placeholder="Как тебя звать?" maxlength="30">
     <label>URL базы Supabase</label>
@@ -228,13 +228,13 @@ audio{display:none}
     </div>
   </div>
 
-  <div id="toasts"></div>
+  <div id="newmsg" class="hide"><div class="nm-main"><div class="nm-t">У вас новое сообщение</div><div class="nm-b"><b></b><span></span></div></div><span class="nm-x" title="Скрыть">✕</span></div><div id="toasts"></div>
 </div>
 
 <script>
 'use strict';
 /* ===== Sunnygram v14.4 ===== */
-var APP_VER='v15.8';
+var APP_VER='v15.9';
 var SIGNAL_PREFIX='__SGSIG__';
 var LEGACY_CALL='__call__';
 var EMOJIS=['😀','😂','🥲','😊','😍','😎','🤔','😴','😡','👍','👎','🙏','🔥','❤️','☀️','🎉','😭','😅','🤝','👀','💯','✅','❌','📞','🎵','⭐','🍿','🚀','🍕','☕','🐱','🐶'];
@@ -244,6 +244,7 @@ function slug(){try{var u=localStorage.getItem(LS_URL)||'';return u.replace(/[^a
 function notesKey(){return 'sg_notes_'+slug()}
 
 var ME='',PEER='',DB_URL='',DB_KEY='',POLL_T=null;
+var unread={},unreadLast='',unreadPrev='',UNREAD_KEY='sg_unread_';
 var COLS=null,seenIds={},iceQ=[],pendingOffer=null,callBusy=false;
 var pendingIce={},callDropT=null;
 var hiddenChats={};try{hiddenChats=JSON.parse(localStorage.getItem('sg_hidden_chats_'+slug())||'{}')}catch(e){}
@@ -279,6 +280,25 @@ d.innerHTML='<span class="toast-ic">💬</span><span class="toast-tx"><b></b><sp
 d.querySelector('b').textContent=name;text=String(text||'');if(text.length>64)text=text.slice(0,63)+'…';
 d.querySelector('.toast-tx span').textContent=text;
 d.addEventListener('click',function(){toastDismiss(d);openChat(name)});toastAdd(d)}
+function unreadKey(){return UNREAD_KEY+'sg_'+slug()}
+function loadUnread(){try{var st=localStorage.getItem(unreadKey());unread=st?JSON.parse(st):{}}catch(e){unread={}}if(!unread)unread={};if(unreadLast&&!(unread[unreadLast]>0))unreadLast='';renderNewMsg()}
+function saveUnread(){try{localStorage.setItem(unreadKey(),JSON.stringify(unread))}catch(e){}}
+function renderNewMsg(){
+  var d=el('newmsg');if(!d)return;
+  var ps=Object.keys(unread).filter(function(p){return unread[p]>0});
+  if(!ps.length){d.classList.add('hide');return}
+  var total=0;ps.forEach(function(p){total+=unread[p]});
+  var p=unreadLast&&unread[unreadLast]>0?unreadLast:ps[0];
+  d.querySelector('.nm-b b').textContent=p+(ps.length>1?' (+'+(ps.length-1)+')':'');
+  d.querySelector('.nm-b span').textContent=unreadPrev||(total>1?total+' новых сообщений':'Новое сообщение');
+  d.setAttribute('data-p',p);
+  d.classList.remove('hide');
+}
+function noteIncoming(pn,text){
+  if(!pn||pn===PEER)return;
+  unread[pn]=(unread[pn]||0)+1;unreadLast=pn;unreadPrev=text||'';saveUnread();renderNewMsg();
+}
+function clearUnreadAll(){unread={};unreadLast='';unreadPrev='';saveUnread();renderNewMsg()}
 function showSendErr(t){var x=el('send-err');x.textContent='Не отправилось: '+t;x.style.display='block'}
 
 /* ===== REST ===== */
@@ -375,6 +395,7 @@ function enterApp(){
   el('drawer-name').textContent=ME;
   el('drawer-avatar').textContent=ME.slice(0,1).toUpperCase();
   el('drawer-ver').textContent='Sunnygram '+APP_VER;
+  loadUnread();
   log('Вход как '+ME+' ('+APP_VER+')');
   loadNotes();
   renderPartners();
@@ -445,7 +466,7 @@ function renderPartnersFrom(rows){
   var box=el('partners');
   if(!order.length){box.innerHTML='<div style="padding:40px 16px;text-align:center;color:var(--muted)">Чатов пока нет.<br>Впиши имя собеседника внизу — и начинай 🙂</div>';return}
   box.innerHTML=order.map(function(p){
-    return '<div class="pitem" data-p="'+esc(p)+'"><div class="avatar">'+esc(p.slice(0,1).toUpperCase())+'</div><div class="pinfo"><div class="pname">'+esc(p)+'</div><div class="plast">'+esc(byP[p].last)+'</div></div><button class="hidebtn" data-h="'+esc(p)+'" title="Скрыть чат">✕</button></div>';
+    return '<div class="pitem" data-p="'+esc(p)+'"><div class="avatar">'+esc(p.slice(0,1).toUpperCase())+'</div><div class="pinfo"><div class="pname">'+esc(p)+(unread[p]>0?'<span class="uchip">'+unread[p]+'</span>':'')+'</div><div class="plast">'+esc(byP[p].last)+'</div></div><button class="hidebtn" data-h="'+esc(p)+'" title="Скрыть чат">✕</button></div>';
   }).join('');
   Array.prototype.forEach.call(box.children,function(n){n.onclick=function(){openChat(n.getAttribute('data-p'))}});
   Array.prototype.forEach.call(box.querySelectorAll('.hidebtn'),function(b){
@@ -456,6 +477,7 @@ function renderPartnersFrom(rows){
 /* ===== CHAT ===== */
 function openChat(p){
   PEER=p;
+  if(unread[p]){delete unread[p];if(unreadLast===p)unreadLast='',unreadPrev='';saveUnread();renderNewMsg()}
   el('chat').style.display='flex';
   el('ch-name').textContent=p;
   el('ch-avatar').textContent=p.slice(0,1).toUpperCase();
@@ -555,7 +577,7 @@ function pollOnce(){
       if(PEER&&inPair(m))addMsg(m);
       if(m.sender&&m.sender!==ME){
         var pn=partnerFromRow(m);
-        if(pn&&pn!==PEER&&(pollOnce.boot||0)>=2)toastChat(pn,previewOf(m));
+        if(pn&&pn!==PEER&&(pollOnce.boot||0)>=2)noteIncoming(pn,previewOf(m));
       }
     });
     pollOnce.boot=(pollOnce.boot||0)+1;
@@ -921,6 +943,7 @@ el('btn-newchat').onclick=function(){
   }).catch(function(e){toast('Проверить не вышло: '+e.message)});
 };
 
+try{var nm=el('newmsg');nm.addEventListener('click',function(e){if(e.target.classList.contains('nm-x')){clearUnreadAll();return}var p=nm.getAttribute('data-p');if(p){openChat(p)}})}catch(e){}
 /* prefill */
 try{
   el('lg-name').value=localStorage.getItem(LS_NAME)||'';
