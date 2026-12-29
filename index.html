@@ -75,6 +75,7 @@ body.dark #login{background:linear-gradient(160deg,#3a2a14,#1d150a)}
 #call{position:fixed;inset:0;z-index:80;background:linear-gradient(160deg,#2b3442,#12161c);display:none;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px}
 #call-avatar{width:110px;height:110px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;margin-bottom:18px}
 #call-state{font-size:15px;opacity:.75;margin-top:8px}
+#call-diag{font-size:12px;opacity:.65;margin-top:10px;max-width:520px;text-align:center;line-height:1.45}
 #call-name{font-size:24px;font-weight:700}
 #call-timer{font-size:20px;margin-top:10px;letter-spacing:1px}
 .callbtns{display:flex;gap:26px;margin-top:44px}
@@ -108,7 +109,7 @@ audio{display:none}
 <div id="login">
   <div class="login-card">
     <h1>☀️ Sunnygram</h1>
-    <div class="ver">v15.4</div>
+    <div class="ver">v15.5</div>
     <label>Твоё имя</label>
     <input id="lg-name" placeholder="Как тебя звать?" maxlength="30">
     <label>URL базы Supabase</label>
@@ -187,6 +188,7 @@ audio{display:none}
     <div id="call-name"></div>
     <div id="call-timer" style="display:none">0:00</div>
     <div id="call-state"></div>
+    <div id="call-diag" style="font-size:12px;opacity:.65;margin-top:10px;max-width:520px;text-align:center;line-height:1.45"></div>
     <div class="callbtns">
       <button class="cbtn" id="btn-mute">🎤</button>
       <button class="cbtn" id="btn-endcall">📵</button>
@@ -222,7 +224,7 @@ audio{display:none}
 <script>
 'use strict';
 /* ===== Sunnygram v14.4 ===== */
-var APP_VER='v15.4';
+var APP_VER='v15.5';
 var SIGNAL_PREFIX='__SGSIG__';
 var LEGACY_CALL='__call__';
 var EMOJIS=['😀','😂','🥲','😊','😍','😎','🤔','😴','😡','👍','👎','🙏','🔥','❤️','☀️','🎉','😭','😅','🤝','👀','💯','✅','❌','📞','🎵','⭐','🍿','🚀','🍕','☕','🐱','🐶'];
@@ -268,13 +270,7 @@ function api(path,opts){
     return j;
   })});
 }
-function dbSelect(q){
-  return api('/rest/v1/messages?'+q).catch(function(e){
-    var enc=encodeURIComponent(q);
-    if(enc!==q)return api('/rest/v1/messages?'+enc);
-    throw e;
-  });
-}
+function dbSelect(q){return api('/rest/v1/messages?'+q)}
 function dbPatch(q,row){return api('/rest/v1/messages?'+q,{method:'PATCH',body:JSON.stringify(row)})}
 
 /* ===== колонки базы ===== */
@@ -405,7 +401,7 @@ function previewOf(m){
   return t;
 }
 function renderPartners(){
-  var q='select=*&order=created_at.desc&limit=300';
+  var q=encodeURIComponent('select=*&order=created_at.desc&limit=300');
   dbSelect(q).then(function(rows){learnCols(rows);renderPartnersFrom(rows||[])}).catch(function(e){log('Ошибка списка чатов: '+e.message)});
 }
 function renderPartnersFrom(rows){
@@ -442,7 +438,7 @@ function openChat(p){
 }
 function closeChat(){el('chat').style.display='none';PEER='';el('send-err').style.display='none'}
 function loadHistory(){
-  dbSelect('select=*&order=created_at.desc&limit=400').then(function(rows){
+  dbSelect(encodeURIComponent('select=*&order=created_at.desc&limit=400')).then(function(rows){
     var mine=(rows||[]).filter(function(m){return !isGarbage(m.text)&&inPair(m)}).sort(function(a,b){
       var ta=new Date(a.created_at||0).getTime(),tb=new Date(b.created_at||0).getTime();
       if(ta!==tb)return ta-tb;
@@ -520,7 +516,7 @@ function schedulePoll(){if(POLL_T)clearTimeout(POLL_T);POLL_T=setTimeout(pollOnc
 function stopPolling(){if(POLL_T){clearTimeout(POLL_T);POLL_T=null}}
 function pollOnce(){
   if(!ME){schedulePoll();return}
-  dbSelect('select=*&order=created_at.desc&limit=300').then(function(rows){
+  dbSelect(encodeURIComponent('select=*&order=created_at.desc&limit=300')).then(function(rows){
     learnCols(rows);
     var arr=(rows||[]).slice().sort(function(a,b){return new Date(a.created_at||0).getTime()-new Date(b.created_at||0).getTime()});
     arr.forEach(function(m){
@@ -612,13 +608,11 @@ el('btn-checkdb').onclick=function(){
 };
 
 /* ================= CALLS ================= */
-var pc=null,localStream=null,callPeer='',callRole='',callTimerT=null,ringTimeoutT=null,connHintT=null;
-var iceLoc=0,iceRem=0,iceLocRelay=0,iceRemRelay=0,diagT=null,hardT=null;
+var pc=null,localStream=null,callPeer='',callRole='',callTimerT=null,ringTimeoutT=null,iceMine=0,iceMineRelay=0,iceTheir=0,iceTheirRelay=0;
 var RTC_CFG={iceServers:[
   {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']},
-  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'},
-  {urls:['turn:freestun.net:3478'],username:'free',credential:'free'},
-  {urls:['turns:freestun.net:5349'],username:'free',credential:'free'}
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'},
+  {urls:['turn:freestun.net:3478','turn:freestun.net:3478?transport=tcp'],username:'free',credential:'free'}
 ]};
 
 function handleSignal(text,m){
@@ -634,8 +628,10 @@ function handleSignal(text,m){
     if(pc)pc.setRemoteDescription(new RTCSessionDescription(j.sdp)).then(function(){drainIce();drainIceFor(j.from)}).catch(function(e){log('answer err: '+e.message)});
   }else if(j.type==='ice'&&j.from){
     var c=new RTCIceCandidate(j.cand);
+    var cs=String(j.cand&&(j.cand.candidate||j.cand)||'');
+    if(callPeer===j.from){iceTheir++;if(cs.indexOf('typ relay')>=0){iceTheirRelay++;log('TURN: релей-канал собеседника получен')}}
     if(pc&&callPeer===j.from&&pc.remoteDescription&&pc.remoteDescription.type){try{pc.addIceCandidate(c)}catch(e){}}
-    else{(pendingIce[j.from]=pendingIce[j.from]||[]).push(c);countCand(c,true)}
+    else{(pendingIce[j.from]=pendingIce[j.from]||[]).push(c)}
   }else if(j.type==='busy'&&callPeer===j.from){endCall('Занято')}
   else if(j.type==='decline'&&callPeer===j.from){endCall('Отказалось :(')}
   else if(j.type==='bye'&&callPeer===j.from){endCall('Звонок завершён')}
@@ -681,7 +677,7 @@ function startCallWith(peer){
   el('call-avatar').textContent=peer.slice(0,1).toUpperCase();
   el('call-name').textContent=peer;
   el('call-timer').style.display='none';
-  el('call-state').textContent='Соединяю…';resetIceStats();
+  el('call-state').textContent='Соединяю…';
   getUserMediaSafe().then(function(stream){
     localStream=stream;
     makePc();
@@ -691,7 +687,6 @@ function startCallWith(peer){
     sendSignal(callPeer,{type:'offer',sdp:pc.localDescription});
     el('call-state').textContent='Звоним…';
     ringTimeoutT=setTimeout(function(){endCall('Не отвечает')},30000);
-    connWatchdog();
   }).catch(function(e){
     log('Звонок: '+e.message);
     endCall();
@@ -705,59 +700,30 @@ el('btn-call').onclick=function(){
   if(!PEER||callBusy)return;
   askMic('Sunnygram попросит у браузера доступ к микрофону, чтобы собеседник слышал тебя. Звук никуда не записывается и не сохраняется.','Продолжить',function(){startCallWith(PEER)});
 };
-function candKind(c){var t=String((c&&c.type)||'');return (t==='relay')?'relay':(t==='srflx'||t==='prflx')?'srflx':(t||'?')}
-function countCand(c,rem){if(!c)return;var k=candKind(c);if(rem){iceRem++;if(k==='relay')iceRemRelay++}else{iceLoc++;if(k==='relay')iceLocRelay++}showIceDiag()}
-function resetIceStats(){iceLoc=0;iceRem=0;iceLocRelay=0;iceRemRelay=0;var d=el('ice-diag');if(d){d.style.display='none';d.textContent=''}}
-function iceDiagText(){
-  if(!pc)return '';
-  var st=pc.connectionState;
-  if(st==='connected'||st==='completed')return '';
-  if(iceLoc===0&&iceRem===0)return 'Каналы ещё не собрались — ждём…';
-  if(iceRem===0)return 'Собеседник не прислал ни одного канала — у него открыто приложение и та же версия (меню ☰)?';
-  if(iceLoc===0)return 'Твои каналы не формируются — проверь интернет';
-  if(iceLocRelay===0&&iceRemRelay===0)return 'Прямое соединение не пробивается, TURN не подключился. Смени интернет: мобильный вместо Wi-Fi (или наоборот)';
-  return 'Каналы есть, проверяем связь…';
-}
-function showIceDiag(){
-  if(!pc)return;
-  var d=el('ice-diag');if(!d)return;
-  var st=pc.connectionState;
-  if(st==='connected'||st==='completed'){d.style.display='none';return}
-  d.style.display='block';
-  d.textContent='Каналы: свои '+iceLoc+(iceLocRelay?' (обход ✓)':'')+', чужие '+iceRem+(iceRemRelay?' (обход ✓)':'')+'. '+iceDiagText();
-}
-function connWatchdog(){
-  if(diagT){clearTimeout(diagT);diagT=null}
-  if(hardT){clearTimeout(hardT);hardT=null}
-  diagT=setTimeout(function(){
-    if(!pc||pc.connectionState==='connected'||pc.connectionState==='completed')return;
-    showIceDiag();
-    el('call-state').textContent='Долго соединяюсь…';
-    log('Связь: 20 сек без соединения. '+iceDiagText());
-  },20000);
-  hardT=setTimeout(function(){
-    if(pc&&pc.connectionState!=='connected'&&pc.connectionState!=='completed')endCall('Не удалось соединиться — сеть не пробивается. Попробуй другой интернет и позвони ещё раз');
-  },90000);
-}
-(function(){var c=el('call');if(c&&!el('ice-diag')){var d=document.createElement('div');d.id='ice-diag';d.style.cssText='display:none;padding:6px 12px;font-size:12px;line-height:1.5;opacity:.8;max-width:520px;margin:6px auto 0;text-align:center';var st=el('call-state');if(st&&st.parentNode)st.parentNode.insertBefore(d,st.nextSibling);else c.appendChild(d)}})();
 function makePc(){
-  pc=new RTCPeerConnection(RTC_CFG);
-  pc.onicecandidate=function(ev){if(ev.candidate){countCand(ev.candidate,false);sendSignal(callPeer,{type:'ice',cand:ev.candidate.toJSON()})}};
-  pc.ontrack=function(ev){var a=el('remote-audio');a.srcObject=ev.streams[0];try{a.play()}catch(e){}};
+  pc=new RTCPeerConnection(RTC_CFG);iceMine=0;iceMineRelay=0;iceTheir=0;iceTheirRelay=0;iceQ=[];iceQFor=null;
+  setTimeout(showCallDiag,20000);
+  pc.onicecandidate=function(ev){
+    if(!ev.candidate)return;
+    var c=ev.candidate.toJSON();iceMine++;
+    var s=c.candidate||'';
+    if(s.indexOf('typ relay')>=0){iceMineRelay++;log('TURN: свой релей-канал получен')}
+    sendSignal(callPeer,{type:'ice',cand:c});
+  };
+  pc.ontrack=function(ev){el('remote-audio').srcObject=ev.streams[0]};
   pc.onconnectionstatechange=function(){
     if(!pc)return;
-    log('Связь: '+pc.connectionState);showIceDiag();
+    log('Связь: '+pc.connectionState);
     if(pc.connectionState==='connected'||pc.connectionState==='completed'){
       if(ringTimeoutT){clearTimeout(ringTimeoutT);ringTimeoutT=null}
+      var r=el('call-diag');if(r)r.textContent='';
       startCallTimer();
       el('call-state').textContent='';
-      if(connHintT){clearTimeout(connHintT);connHintT=null}
-  if(diagT){clearTimeout(diagT);diagT=null}
-  if(hardT){clearTimeout(hardT);hardT=null}
+      try{el('remote-audio').play()}catch(e){}
     }else if(pc.connectionState==='connecting'){
       el('call-state').textContent='Соединяемся…';
     }
-    if(pc.connectionState==='failed'){endCall('Не удалось соединиться. Попробуй другой интернет (например, мобильный вместо Wi-Fi) и позвони ещё раз')}
+    if(pc.connectionState==='failed'){endCall('Не удалось соединиться — сети не нашли общий маршрут')}
   };
   pc.oniceconnectionstatechange=function(){
     if(!pc)return;
@@ -768,11 +734,22 @@ function makePc(){
       callDropT=setTimeout(function(){if(pc&&pc.iceConnectionState==='disconnected')endCall('Связь потеряна')},7000);
     }else if(pc.iceConnectionState==='failed'){
       if(callDropT){clearTimeout(callDropT);callDropT=null}
-      endCall('Не удалось соединиться. Попробуй другой интернет (например, мобильный вместо Wi-Fi) и позвони ещё раз');
+      endCall('Не удалось соединиться — сети не нашли общий маршрут');
     }else if(callDropT){clearTimeout(callDropT);callDropT=null}
   };
   pc.onicecandidateerror=function(e){log('ICE ошибка: '+String(e.errorCode||''))};
-  pc.onicegatheringstatechange=function(){if(pc)log('ICE сбор: '+pc.iceGatheringState)};
+}
+function showCallDiag(){
+  if(!pc||pc.connectionState==='connected'||pc.connectionState==='completed')return;
+  var msg='Каналы: свои '+iceMine+(iceMineRelay?(' (релей: '+iceMineRelay+')'):' (релей: 0)')+', чужие '+iceTheir+(iceTheirRelay?(' (релей: '+iceTheirRelay+')'):' (релей: 0)');
+  var tip='';
+  if(!iceTheir){tip='Собеседник не прислал ни одного канала — проверь, что у него та же версия и открыт звонок'}
+  else if(!iceMineRelay&&!iceTheirRelay){tip='TURN не подключился: прямой путь не пробивается, а релей недоступен. Смени интернет: мобильный вместо Wi-Fi (или наоборот)'}
+  else{tip='Релей есть — должно соединиться; если нет, сети блокируют его. Попробуй другой интернет'}
+  el('call-state').textContent='Долго соединяюсь…';
+  log('Диагностика: '+msg+'. '+tip);
+  var st=el('call-diag');
+  if(st){st.textContent=msg+'. '+tip}
 }
 function startCallTimer(){
   var s=0;el('call-timer').style.display='block';
@@ -807,11 +784,9 @@ function acceptCall(){
     }).then(function(ans){return pc.setLocalDescription(ans)}).then(function(){
       sendSignal(from,{type:'answer',sdp:pc.localDescription});
       el('call-state').textContent='Соединяемся…';
-      connWatchdog();
     });
   }).catch(function(e){
     log('Звонок: '+e.message);
-    if(from)sendSignal(from,{type:'decline'});
     declineCall();endCall();
     askMic(micErrText(e),'Открыть настройки',function(){
       try{window.open('chrome://settings/content/microphone','_blank')}catch(x){}
@@ -840,50 +815,41 @@ function endCall(msg){
   if(callTimerT){clearInterval(callTimerT);callTimerT=null}
   if(ringTimeoutT){clearTimeout(ringTimeoutT);ringTimeoutT=null}
   if(callDropT){clearTimeout(callDropT);callDropT=null}
-  if(connHintT){clearTimeout(connHintT);connHintT=null}
   if(pc){try{pc.close()}catch(e){}pc=null}
   if(localStream){localStream.getTracks().forEach(function(t){t.stop()});localStream=null}
   clearIceFor(callPeer);
   el('remote-audio').srcObject=null;
   el('call').style.display='none';
   el('ring').style.display='none';
+  var d=el('call-diag');if(d)d.textContent='';
   el('btn-mute').textContent='🎤';
   if(msg){toast(msg);log('Звонок: '+msg)}
   callBusy=false;callPeer='';callRole='';iceQ=[];pendingOffer=null;
 }
-var ringCtx=null,ringBeepT=null,ringAlive=false;
-function beepOnce(freq,dur,vol){
-  try{
-    var t=ringCtx.currentTime;
-    var o=ringCtx.createOscillator(),g=ringCtx.createGain();
-    o.type='sine';o.frequency.value=freq;
-    g.gain.setValueAtTime(0.0001,t);
-    g.gain.exponentialRampToValueAtTime(vol,t+0.05);
-    g.gain.setValueAtTime(vol,t+dur-0.09);
-    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    o.connect(g);g.connect(ringCtx.destination);
-    o.start(t);o.stop(t+dur+0.05);
-  }catch(e){}
-}
+var ringTimer=null;
 function startRingSound(){
+  stopRingSound();
   try{
-    if(!ringCtx)ringCtx=new (window.AudioContext||window.webkitAudioContext)();
-    if(ringCtx.state==='suspended')ringCtx.resume();
-    if(ringBeepT)return;
-    ringAlive=true;
-    var series=function(){
-      if(!ringAlive)return;
-      beepOnce(425,0.4,0.03);
-      setTimeout(function(){if(ringAlive)beepOnce(425,0.4,0.03)},600);
+    ringCtx=new (window.AudioContext||window.webkitAudioContext)();
+    var beep=function(){
+      var o=ringCtx.createOscillator(),g=ringCtx.createGain();
+      o.frequency.value=425;g.gain.value=0;
+      o.connect(g);g.connect(ringCtx.destination);
+      var t=ringCtx.currentTime;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(0.035,t+0.06);
+      g.gain.linearRampToValueAtTime(0.0001,t+0.55);
+      o.start(t);o.stop(t+0.6);
     };
-    series();
-    ringBeepT=setInterval(series,3000);
+    beep();setTimeout(beep,650);
+    ringTimer=setInterval(function(){beep();setTimeout(beep,650)},3000);
   }catch(e){}
 }
 function stopRingSound(){
-  ringAlive=false;
-  if(ringBeepT){clearInterval(ringBeepT);ringBeepT=null}
-  try{if(ringCtx){ringCtx.close();ringCtx=null}}catch(e){}
+  try{
+    if(ringTimer){clearInterval(ringTimer);ringTimer=null}
+    if(ringCtx){ringCtx.close();ringCtx=null}
+  }catch(e){}
 }
 
 /* drawer */
@@ -912,7 +878,7 @@ el('btn-newchat').onclick=function(){
   if(!n){toast('Впиши имя собеседника');return}
   if(n===ME){toast('Это твоё собственное имя');return}
   toast('Ищу «'+n+'»…');
-  dbSelect('select=*&order=created_at.desc&limit=300').then(function(rows){
+  dbSelect(encodeURIComponent('select=*&order=created_at.desc&limit=300')).then(function(rows){
     var found=(rows||[]).some(function(m){
       if(m.sender===n||m.user_a===n||m.user_b===n)return true;
       return String(m.chat_id||'').split('|').indexOf(n)>=0;
