@@ -109,7 +109,7 @@ audio{display:none}
 <div id="login">
   <div class="login-card">
     <h1>☀️ Sunnygram</h1>
-    <div class="ver">v15.5</div>
+    <div class="ver">v15.6</div>
     <label>Твоё имя</label>
     <input id="lg-name" placeholder="Как тебя звать?" maxlength="30">
     <label>URL базы Supabase</label>
@@ -224,7 +224,7 @@ audio{display:none}
 <script>
 'use strict';
 /* ===== Sunnygram v14.4 ===== */
-var APP_VER='v15.5';
+var APP_VER='v15.6';
 var SIGNAL_PREFIX='__SGSIG__';
 var LEGACY_CALL='__call__';
 var EMOJIS=['😀','😂','🥲','😊','😍','😎','🤔','😴','😡','👍','👎','🙏','🔥','❤️','☀️','🎉','😭','😅','🤝','👀','💯','✅','❌','📞','🎵','⭐','🍿','🚀','🍕','☕','🐱','🐶'];
@@ -701,7 +701,7 @@ el('btn-call').onclick=function(){
   askMic('Sunnygram попросит у браузера доступ к микрофону, чтобы собеседник слышал тебя. Звук никуда не записывается и не сохраняется.','Продолжить',function(){startCallWith(PEER)});
 };
 function makePc(){
-  pc=new RTCPeerConnection(RTC_CFG);iceMine=0;iceMineRelay=0;iceTheir=0;iceTheirRelay=0;iceQ=[];iceQFor=null;
+  pc=new RTCPeerConnection(RTC_CFG);iceMine=0;iceMineRelay=0;iceTheir=0;iceTheirRelay=0;iceQ=[];
   setTimeout(showCallDiag,20000);
   pc.onicecandidate=function(ev){
     if(!ev.candidate)return;
