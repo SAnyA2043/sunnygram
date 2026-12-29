@@ -109,7 +109,7 @@ audio{display:none}
 <div id="login">
   <div class="login-card">
     <h1>☀️ Sunnygram</h1>
-    <div class="ver">v15.6</div>
+    <div class="ver">v15.7</div>
     <label>Твоё имя</label>
     <input id="lg-name" placeholder="Как тебя звать?" maxlength="30">
     <label>URL базы Supabase</label>
@@ -224,7 +224,7 @@ audio{display:none}
 <script>
 'use strict';
 /* ===== Sunnygram v14.4 ===== */
-var APP_VER='v15.6';
+var APP_VER='v15.7';
 var SIGNAL_PREFIX='__SGSIG__';
 var LEGACY_CALL='__call__';
 var EMOJIS=['😀','😂','🥲','😊','😍','😎','🤔','😴','😡','👍','👎','🙏','🔥','❤️','☀️','🎉','😭','😅','🤝','👀','💯','✅','❌','📞','🎵','⭐','🍿','🚀','🍕','☕','🐱','🐶'];
@@ -270,7 +270,13 @@ function api(path,opts){
     return j;
   })});
 }
-function dbSelect(q){return api('/rest/v1/messages?'+q)}
+function dbSelect(q){
+  return api('/rest/v1/messages?'+q).catch(function(e){
+    var enc=encodeURIComponent(q);
+    if(enc!==q)return api('/rest/v1/messages?'+enc);
+    throw e;
+  });
+}
 function dbPatch(q,row){return api('/rest/v1/messages?'+q,{method:'PATCH',body:JSON.stringify(row)})}
 
 /* ===== колонки базы ===== */
@@ -401,7 +407,7 @@ function previewOf(m){
   return t;
 }
 function renderPartners(){
-  var q=encodeURIComponent('select=*&order=created_at.desc&limit=300');
+  var q='select=*&order=created_at.desc&limit=300';
   dbSelect(q).then(function(rows){learnCols(rows);renderPartnersFrom(rows||[])}).catch(function(e){log('Ошибка списка чатов: '+e.message)});
 }
 function renderPartnersFrom(rows){
@@ -438,7 +444,7 @@ function openChat(p){
 }
 function closeChat(){el('chat').style.display='none';PEER='';el('send-err').style.display='none'}
 function loadHistory(){
-  dbSelect(encodeURIComponent('select=*&order=created_at.desc&limit=400')).then(function(rows){
+  dbSelect('select=*&order=created_at.desc&limit=400').then(function(rows){
     var mine=(rows||[]).filter(function(m){return !isGarbage(m.text)&&inPair(m)}).sort(function(a,b){
       var ta=new Date(a.created_at||0).getTime(),tb=new Date(b.created_at||0).getTime();
       if(ta!==tb)return ta-tb;
@@ -516,7 +522,7 @@ function schedulePoll(){if(POLL_T)clearTimeout(POLL_T);POLL_T=setTimeout(pollOnc
 function stopPolling(){if(POLL_T){clearTimeout(POLL_T);POLL_T=null}}
 function pollOnce(){
   if(!ME){schedulePoll();return}
-  dbSelect(encodeURIComponent('select=*&order=created_at.desc&limit=300')).then(function(rows){
+  dbSelect('select=*&order=created_at.desc&limit=300').then(function(rows){
     learnCols(rows);
     var arr=(rows||[]).slice().sort(function(a,b){return new Date(a.created_at||0).getTime()-new Date(b.created_at||0).getTime()});
     arr.forEach(function(m){
@@ -878,7 +884,7 @@ el('btn-newchat').onclick=function(){
   if(!n){toast('Впиши имя собеседника');return}
   if(n===ME){toast('Это твоё собственное имя');return}
   toast('Ищу «'+n+'»…');
-  dbSelect(encodeURIComponent('select=*&order=created_at.desc&limit=300')).then(function(rows){
+  dbSelect('select=*&order=created_at.desc&limit=300').then(function(rows){
     var found=(rows||[]).some(function(m){
       if(m.sender===n||m.user_a===n||m.user_b===n)return true;
       return String(m.chat_id||'').split('|').indexOf(n)>=0;
