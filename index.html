@@ -89,7 +89,17 @@ body.dark #login{background:linear-gradient(160deg,#3a2a14,#1d150a)}
 #btn-accept{width:68px;height:68px;border-radius:50%;background:#2ea152;color:#fff;font-size:28px}
 #btn-decline{width:68px;height:68px;border-radius:50%;background:#e5484d;color:#fff;font-size:28px}
 audio{display:none}
-#toast{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:12px;font-size:13px;display:none;z-index:95;opacity:.92}
+#toasts{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:95;align-items:center;pointer-events:none}
+.toast-item{pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;background:#222;color:#fff;padding:10px 16px;border-radius:14px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:.97;max-width:min(420px,86vw);animation:toastIn .25s ease}
+.toast-item.chat .toast-ic{background:var(--accent);border-radius:10px}
+.toast-ic{flex:0 0 auto;font-size:16px;line-height:1}
+.toast-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.toast-tx b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast-tx span{font-size:12.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(360px,78vw)}
+.toast-item.out{animation:toastOut .3s ease forwards}
+@keyframes toastIn{from{opacity:0;transform:translateY(14px)}to{opacity:.97;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateY(10px)}}
+@media(prefers-reduced-motion:reduce){.toast-item{animation:none}.toast-item.out{animation:none}}
 .msg:first-child{margin-top:auto}
 .pitem .hidebtn{background:none;color:var(--muted);font-size:15px;padding:6px 4px;border-radius:8px;flex-shrink:0}
 .pitem .hidebtn:active{background:var(--bg)}
@@ -109,7 +119,7 @@ audio{display:none}
 <div id="login">
   <div class="login-card">
     <h1>☀️ Sunnygram</h1>
-    <div class="ver">v15.7</div>
+    <div class="ver">v15.8</div>
     <label>Твоё имя</label>
     <input id="lg-name" placeholder="Как тебя звать?" maxlength="30">
     <label>URL базы Supabase</label>
@@ -218,13 +228,13 @@ audio{display:none}
     </div>
   </div>
 
-  <div id="toast"></div>
+  <div id="toasts"></div>
 </div>
 
 <script>
 'use strict';
 /* ===== Sunnygram v14.4 ===== */
-var APP_VER='v15.7';
+var APP_VER='v15.8';
 var SIGNAL_PREFIX='__SGSIG__';
 var LEGACY_CALL='__call__';
 var EMOJIS=['😀','😂','🥲','😊','😍','😎','🤔','😴','😡','👍','👎','🙏','🔥','❤️','☀️','🎉','😭','😅','🤝','👀','💯','✅','❌','📞','🎵','⭐','🍿','🚀','🍕','☕','🐱','🐶'];
@@ -257,7 +267,18 @@ function renderJournal(){
   var box=el('journal-lines');
   if(box)box.innerHTML=arr.map(function(l){return '<div class="logline">'+esc(l)+'</div>'}).join('');
 }
-function toast(t){var x=el('toast');x.textContent=t;x.style.display='block';setTimeout(function(){x.style.display='none'},2500)}
+function toastAdd(d){var c=el('toasts');c.appendChild(d);while(c.children.length>4)c.removeChild(c.firstChild);
+setTimeout(function(){if(d.parentNode){d.classList.add('out');setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d)},300)}},4000)}
+function toastDismiss(d){if(d.parentNode)d.parentNode.removeChild(d)}
+function toast(t){var d=document.createElement('div');d.className='toast-item';
+d.innerHTML='<span class="toast-ic">💡</span><span class="toast-tx"><span></span></span>';
+d.querySelector('.toast-tx span').textContent=t;
+d.addEventListener('click',function(){toastDismiss(d)});toastAdd(d)}
+function toastChat(name,text){var d=document.createElement('div');d.className='toast-item chat';
+d.innerHTML='<span class="toast-ic">💬</span><span class="toast-tx"><b></b><span></span></span>';
+d.querySelector('b').textContent=name;text=String(text||'');if(text.length>64)text=text.slice(0,63)+'…';
+d.querySelector('.toast-tx span').textContent=text;
+d.addEventListener('click',function(){toastDismiss(d);openChat(name)});toastAdd(d)}
 function showSendErr(t){var x=el('send-err');x.textContent='Не отправилось: '+t;x.style.display='block'}
 
 /* ===== REST ===== */
@@ -532,7 +553,12 @@ function pollOnce(){
       if(t.startsWith(SIGNAL_PREFIX)){if(m.sender!==ME)handleSignal(t,m);return}
       if(t.startsWith(LEGACY_CALL))return;
       if(PEER&&inPair(m))addMsg(m);
+      if(m.sender&&m.sender!==ME){
+        var pn=partnerFromRow(m);
+        if(pn&&pn!==PEER&&(pollOnce.boot||0)>=2)toastChat(pn,previewOf(m));
+      }
     });
+    pollOnce.boot=(pollOnce.boot||0)+1;
     if(!PEER&&!document.hidden)renderPartners();
   }).catch(function(e){log('Ошибка обновления: '+e.message)});
   schedulePoll();
